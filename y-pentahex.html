@@ -32,6 +32,9 @@ body{background:var(--bg);color:var(--ink);font-family:var(--font-body);overflow
 .app{height:100%;display:flex;flex-direction:column;gap:6px;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px;box-sizing:border-box;max-width:1180px;margin:0 auto}
 .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.home{display:inline-block;font-size:12px;color:var(--muted);text-decoration:none;margin-bottom:2px}
+.home:hover{color:var(--accent)}
+.home:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .title h1{font-family:var(--font-display);font-weight:700;font-size:1.65rem;line-height:1.1;margin:0;letter-spacing:.02em;text-wrap:balance}
 .title p{margin:3px 0 0;color:var(--muted);font-size:.82rem}
 .stats{display:flex;gap:14px;font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums;align-items:baseline}
@@ -78,6 +81,7 @@ button kbd{font-family:var(--font-body);font-size:.72rem;color:var(--muted);marg
 <div class="app">
   <header class="top">
     <div class="title">
+      <a class="home" href="index.html">← 首頁</a>
       <h1>Y 形五連塊拼圖</h1>
       <p>12 片五連塊加 1 顆單格，填滿 61 格的六角木盤。原版規則不可翻面</p>
     </div>
