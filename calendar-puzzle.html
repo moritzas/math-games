@@ -72,6 +72,19 @@ button kbd{font-family:var(--font-body);font-size:.72rem;color:var(--muted);marg
 .win p{margin:0 0 14px;color:var(--muted);font-size:.9rem;line-height:1.55}
 .win .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .win button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#bTheme{position:relative;overflow:hidden;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#bTheme .more{margin-left:4px;color:var(--muted)}
+#bTheme::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:0;background:var(--accent);opacity:.7}
+#bTheme.pressing::after{width:100%;transition:width .48s linear}
+.menu{position:fixed;z-index:50;min-width:210px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px;
+  box-shadow:0 14px 40px rgba(0,0,0,.22);display:flex;flex-direction:column;gap:2px}
+.menu button{display:grid;grid-template-columns:16px auto 1fr;align-items:baseline;gap:8px;text-align:left;border:0;border-radius:8px;background:transparent;padding:8px 10px}
+.menu button:hover,.menu button:focus-visible{background:var(--accent-soft);outline:none}
+.menu .mk{visibility:hidden;color:var(--accent);font-weight:700}
+.menu [aria-checked="true"] .mk{visibility:visible}
+.menu .nm{font-weight:500}
+.menu .ds{font-size:.78rem;color:var(--muted);text-align:right}
+@media (prefers-reduced-motion: reduce){ #bTheme.pressing::after{transition:none} }
 @media (max-width:560px){
   .title h1{font-size:1.3rem}
   .title p{display:none}
@@ -138,7 +151,7 @@ button kbd{font-family:var(--font-body);font-size:.72rem;color:var(--muted);marg
     </div>
     <span class="sep"></span>
     <div class="grp">
-      <button id="bTheme" type="button" title="隨機換一套木塊外觀">換風格</button>
+      <button id="bTheme" type="button" title="短按隨機換，長按或右鍵選風格" aria-haspopup="menu" aria-expanded="false">換風格<span class="more" aria-hidden="true">⋯</span></button>
     </div>
     <span class="sep"></span>
     <div class="grp">
@@ -147,6 +160,7 @@ button kbd{font-family:var(--font-body);font-size:.72rem;color:var(--muted);marg
       <button id="bReset" type="button">重來</button>
     </div>
   </div>
+  <div class="menu" id="themeMenu" role="menu" aria-label="木塊風格" hidden></div>
   <div class="hint-line">拖曳木塊放進木盤 · 點一下轉 90° · 右鍵或「翻面」做鏡像 · 木塊可以翻面</div>
 </div>
 <script>
@@ -406,9 +420,13 @@ let solCount=0;
 const pe=[], T=[]; let selected=-1;
 for(let i=0;i<N;i++){ const g=el('g',{class:'piece','data-i':i},pieceLayer); const inner=el('g',{},g); pe.push({g,inner}); T.push({x:0,y:0,s:1,anim:0}); }
 let THEME=null;
-function pickTheme(){
+const THEME_NAMES=THEMES.map(f=>f().name);
+const THEME_DESC={'包浩斯':'原色幾何圖形','青花磁磚':'藍白連續花紋','和柄紋樣':'八種傳統紋樣','孔版印刷':'螢光油墨網點','晚霞漸層':'隨機色相漸層','原木上色':'實體的原本顏色'};
+function pickTheme(idx){
   let last=''; try{ last=localStorage.getItem('calpuzzle-theme')||''; }catch(e){}
-  let t, guard=0; do{ t=THEMES[Math.floor(Math.random()*THEMES.length)](); }while(t.name===last&&++guard<20);
+  let t, guard=0;
+  if(idx!=null) t=THEMES[idx]();
+  else do{ t=THEMES[Math.floor(Math.random()*THEMES.length)](); }while(t.name===last&&++guard<20);
   THEME=t; try{ localStorage.setItem('calpuzzle-theme',t.name); }catch(e){}
 }
 function renderPiece(i){
@@ -621,7 +639,35 @@ $('bRot').onclick=()=>rotate(selected,null);
 $('bFlip').onclick=()=>flip(selected,null);
 $('bHint').onclick=hint;
 $('bSolve').onclick=revealSolution;
-$('bTheme').onclick=()=>{ pickTheme(); for(let i=0;i<N;i++) renderPiece(i); select(selected); toast(`換成「${THEME.name}」風格。`); };
+// theme button: short press = random, long press (or right-click) = menu
+function applyTheme(idx){ pickTheme(idx); for(let i=0;i<N;i++) renderPiece(i); select(selected); toast(`換成「${THEME.name}」風格。`); }
+const bTheme=$('bTheme'), menu=$('themeMenu');
+THEME_NAMES.forEach((nm,idx)=>{ const b=document.createElement('button'); b.type='button'; b.setAttribute('role','menuitemradio'); b.dataset.idx=idx;
+  b.innerHTML=`<span class="mk" aria-hidden="true">✓</span><span class="nm">${nm}</span><span class="ds">${THEME_DESC[nm]||''}</span>`;
+  b.onclick=()=>{ closeMenu(); applyTheme(idx); }; menu.appendChild(b); });
+function openMenu(){
+  menu.querySelectorAll('button').forEach(b=>b.setAttribute('aria-checked',THEME_NAMES[+b.dataset.idx]===THEME.name?'true':'false'));
+  menu.hidden=false; bTheme.setAttribute('aria-expanded','true');
+  const r=bTheme.getBoundingClientRect(), mw=menu.offsetWidth, mh=menu.offsetHeight;
+  menu.style.left=Math.max(8,Math.min(innerWidth-mw-8,r.left+r.width/2-mw/2))+'px';
+  menu.style.top=Math.max(8,r.top-mh-8)+'px';
+  const cur=menu.querySelector('[aria-checked="true"]')||menu.querySelector('button'); cur.focus({preventScroll:true});
+}
+function closeMenu(){ if(menu.hidden) return; menu.hidden=true; bTheme.setAttribute('aria-expanded','false'); }
+let pressTimer=0, longFired=false;
+bTheme.addEventListener('pointerdown',e=>{ if(e.button!==0) return; longFired=false; bTheme.classList.add('pressing');
+  pressTimer=setTimeout(()=>{ longFired=true; bTheme.classList.remove('pressing'); openMenu(); },480); });
+const cancelPress=()=>{ clearTimeout(pressTimer); bTheme.classList.remove('pressing'); };
+['pointerup','pointerleave','pointercancel'].forEach(ev=>bTheme.addEventListener(ev,cancelPress));
+bTheme.addEventListener('click',e=>{ if(longFired){ longFired=false; e.preventDefault(); return; } if(!menu.hidden){ closeMenu(); return; } applyTheme(); });
+bTheme.addEventListener('contextmenu',e=>{ e.preventDefault(); cancelPress(); longFired=true; openMenu(); });
+bTheme.addEventListener('keydown',e=>{ if(e.key==='ArrowUp'||e.key==='ArrowDown'){ e.preventDefault(); openMenu(); } });
+document.addEventListener('pointerdown',e=>{ if(!menu.hidden&&!menu.contains(e.target)&&e.target!==bTheme) closeMenu(); });
+menu.addEventListener('keydown',e=>{ const items=[...menu.querySelectorAll('button')], i=items.indexOf(document.activeElement);
+  if(e.key==='Escape'){ e.stopPropagation(); closeMenu(); bTheme.focus(); }
+  else if(e.key==='ArrowDown'){ e.preventDefault(); items[(i+1)%items.length].focus(); }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); items[(i-1+items.length)%items.length].focus(); } });
+addEventListener('resize',closeMenu);
 $('bReset').onclick=()=>newGame(st.month,st.day,'木塊都收回來了，重新開始。');
 selM.onchange=()=>{ const m=+selM.value; newGame(m,Math.min(+selD.value||1,DIM[m-1])); };
 selD.onchange=()=>newGame(+selM.value,+selD.value);
@@ -631,7 +677,7 @@ $('winNext').onclick=nextDay;
 $('winRandom').onclick=randomDay;
 $('winClose').onclick=()=>{ $('win').hidden=true; };
 document.addEventListener('keydown',e=>{
-  if(e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey||e.altKey) return;
+  if(e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey||e.altKey||!menu.hidden) return;
   const k=e.key.toLowerCase();
   if(k==='r') rotate(selected,null); else if(k==='f') flip(selected,null); else if(k==='h') hint(); else if(k==='escape') select(-1);
 });
@@ -646,7 +692,7 @@ function start(data){
   if(!ok) newGame(tm,td,`今天是 ${tm} 月 ${td} 日。把 8 塊木塊放進木盤，只露出今天的月份和日期。`);
   else if(st.done||(st.month!==tm||st.day!==td)&&placedCount()===0) newGame(tm,td,`今天是 ${tm} 月 ${td} 日。把 8 塊木塊放進木盤，只露出今天的月份和日期。`);
   else toast(`接著上次的進度（${dateLabel()}）。想換成今天就按「今天」。`);
-  setTimeout(()=>toast(`這次的木塊風格是「${THEME.name}」，想換就按「換風格」。`),4300);
+  setTimeout(()=>toast(`這次的木塊風格是「${THEME.name}」。按「換風格」隨機換，長按可以挑。`),4300);
 }
 window.claude?.hot?.snapshot?.(()=>JSON.parse(JSON.stringify(st)));
 window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
