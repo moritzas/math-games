@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>日曆拼圖</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* Layout: one-screen workbench — header with date picker, SVG table (plywood calendar board + piece tray), tool bar at the bottom. */
+:root{
+  --bg:#e9e6df;
+  --panel:#f6f4ef;
+  --ink:#27211b;
+  --muted:#6d6459;
+  --line:#d0c9bd;
+  --accent:#b5432f;
+  --accent-soft:rgba(181,67,47,.14);
+  --font-display:"LXGW WenKai TC","Kaiti TC","STKaiti","BiauKai",serif;
+  --font-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#1d1915;--panel:#27221d;--ink:#efe7dc;--muted:#a89a8a;--line:#3d352d;
+  --accent:#e2775f;--accent-soft:rgba(226,119,95,.18);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#1d1915;--panel:#27221d;--ink:#efe7dc;--muted:#a89a8a;--line:#3d352d;
+  --accent:#e2775f;--accent-soft:rgba(226,119,95,.18);color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);overflow:hidden;font-size:14px}
+.app{height:100%;display:flex;flex-direction:column;gap:6px;max-width:1100px;margin:0 auto;
+  padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px));
+  padding-top:max(10px,env(safe-area-inset-top,0px));padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
+.title{display:flex;flex-direction:column;gap:2px;min-width:0}
+.home{font-size:12px;color:var(--muted);text-decoration:none}
+.home:hover{color:var(--accent)}
+.title h1{font-family:var(--font-display);font-weight:700;font-size:1.6rem;line-height:1.1;margin:0;letter-spacing:.04em}
+.title p{margin:0;color:var(--muted);font-size:.82rem}
+.stats{display:flex;gap:14px;font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums;align-items:baseline}
+.stats b{color:var(--ink);font-weight:500;font-size:.98rem}
+.datebar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.datebar .lbl{font-size:.82rem;color:var(--muted)}
+.sols{font-size:.82rem;color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}
+.sols b{color:var(--ink);font-weight:500}
+.stage{position:relative;flex:1;min-height:0}
+#table{width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+.piece{cursor:grab}
+#table.dragging,#table.dragging .piece{cursor:grabbing}
+.selpath{display:none}
+.piece.sel .selpath{display:inline}
+.toast{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);max-width:min(92%,520px);background:var(--panel);color:var(--ink);
+  border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:.88rem;line-height:1.45;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.12);
+  transition:opacity .25s;pointer-events:none}
+.toast.hide{opacity:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+.grp{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sep{width:1px;height:24px;background:var(--line)}
+button,select{font:inherit;font-size:.9rem;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer;line-height:1.2}
+select{padding:6px 10px}
+button:hover,select:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,.home:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.warn{border-color:var(--accent);color:var(--accent)}
+button kbd{font-family:var(--font-body);font-size:.72rem;color:var(--muted);margin-left:4px}
+.hint-line{font-size:.78rem;color:var(--muted);text-align:center}
+.win{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.win .card{pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 26px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.22);max-width:340px}
+.win h2{font-family:var(--font-display);font-size:1.7rem;margin:0 0 6px}
+.win p{margin:0 0 14px;color:var(--muted);font-size:.9rem;line-height:1.55}
+.win .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.win button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (max-width:560px){
+  .title h1{font-size:1.3rem}
+  .title p{display:none}
+  .stats{gap:10px}
+  button,select{padding:6px 10px;font-size:.85rem}
+  button kbd,.sep,.hint-line{display:none}
+  .sols{margin-left:0}
+}
+@media (prefers-reduced-motion: reduce){ .toast{transition:none} }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="title">
+      <a class="home" href="index.html">← 首頁</a>
+      <h1>日曆拼圖</h1>
+      <p>八塊木塊蓋滿盤面，只露出指定的月份和日期</p>
+    </div>
+    <div class="stats" aria-live="polite">
+      <span>已放 <b id="sPlaced">0</b> / 8</span>
+      <span>時間 <b id="sTime">00:00</b></span>
+      <span>提示 <b id="sHints">0</b></span>
+    </div>
+  </header>
+  <div class="datebar">
+    <span class="lbl">要露出的日期</span>
+    <select id="selMonth" aria-label="月份"></select>
+    <select id="selDay" aria-label="日期"></select>
+    <button id="bToday" type="button">今天</button>
+    <button id="bRandom" type="button">隨機</button>
+    <span class="sols" id="sols"></span>
+  </div>
+  <main class="stage" id="stage">
+    <svg id="table" xmlns="http://www.w3.org/2000/svg" aria-label="拼圖桌面：日曆木盤與待放的木塊">
+      <defs>
+        <pattern id="grain" patternUnits="userSpaceOnUse" width="70" height="12" patternTransform="rotate(90)">
+          <path d="M0 2.5 Q17 1 35 2.5 T70 2.5 M0 7 Q18 8.5 35 7 T70 7 M0 10.5 Q24 9.5 46 11 T70 10.5" fill="none" stroke="#000" stroke-width=".55" opacity=".08"/>
+        </pattern>
+        <filter id="lift" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="3" dy="7" stdDeviation="5" flood-color="#000" flood-opacity=".32"/></filter>
+        <filter id="rest" x="-10%" y="-10%" width="120%" height="120%"><feDropShadow dx="0.8" dy="1.6" stdDeviation="0.9" flood-color="#000" flood-opacity=".28"/></filter>
+      </defs>
+      <g id="boardLayer"></g>
+      <g id="ghostLayer"></g>
+      <g id="pieceLayer"></g>
+    </svg>
+    <div class="toast hide" id="toast" role="status"></div>
+    <div class="win" id="win" hidden>
+      <div class="card">
+        <h2 id="winTitle">拼好了</h2>
+        <p id="winText"></p>
+        <div class="row">
+          <button class="primary" id="winNext" type="button">挑戰下一天</button>
+          <button id="winRandom" type="button">隨機日期</button>
+          <button id="winClose" type="button">關閉</button>
+        </div>
+      </div>
+    </div>
+  </main>
+  <div class="bar">
+    <div class="grp">
+      <button id="bRot" type="button" title="把選中的木塊順時針轉 90°">⟳ 旋轉<kbd>R</kbd></button>
+      <button id="bFlip" type="button" title="把選中的木塊翻面">⇆ 翻面<kbd>F</kbd></button>
+    </div>
+    <span class="sep"></span>
+    <div class="grp">
+      <button id="bHint" type="button">提示<kbd>H</kbd></button>
+      <button id="bSolve" type="button">看解答</button>
+      <button id="bReset" type="button">重來</button>
+    </div>
+  </div>
+  <div class="hint-line">拖曳木塊放進木盤 · 點一下轉 90° · 右鍵或「翻面」做鏡像 · 木塊可以翻面</div>
+</div>
+<script>
+// ===== Calendar puzzle core =====
+const COLS=7, ROWS=7;
+const HOLES=new Set(['6,0','6,1','3,6','4,6','5,6','6,6']);
+const CELLS=[]; for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) if(!HOLES.has(c+','+r)) CELLS.push([c,r]);
+const CIDX=new Map(CELLS.map((p,i)=>[p[0]+','+p[1],i]));
+const cellIndex=(c,r)=>CIDX.has(c+','+r)?CIDX.get(c+','+r):-1;
+const monthCell=m=>cellIndex((m-1)%6,Math.floor((m-1)/6));            // m = 1..12
+const dayCell=d=>cellIndex((d-1)%7,2+Math.floor((d-1)/7));             // d = 1..31
+const PIECES=[
+  {id:'Y',name:'Y',color:'#f2c919',cells:[[0,0],[1,0],[2,0],[3,0],[1,1]]},
+  {id:'O',name:'長方形',color:'#2f7a4f',cells:[[0,0],[1,0],[0,1],[1,1],[0,2],[1,2]]},
+  {id:'U',name:'U',color:'#ee6a45',cells:[[0,0],[1,0],[0,1],[0,2],[1,2]]},
+  {id:'Z',name:'Z',color:'#df2b2b',cells:[[1,0],[2,0],[1,1],[0,2],[1,2]]},
+  {id:'L',name:'L',color:'#1883d4',cells:[[0,0],[0,1],[1,1],[2,1],[3,1]]},
+  {id:'P',name:'P',color:'#7b3fa0',cells:[[0,0],[1,0],[2,0],[0,1],[1,1]]},
+  {id:'N',name:'N',color:'#26262a',cells:[[1,0],[2,0],[3,0],[0,1],[1,1]]},
+  {id:'V',name:'V',color:'#f4f3ee',cells:[[2,0],[2,1],[0,2],[1,2],[2,2]]},
+];
+// orientation k: 0..7 ; k&4 = mirrored, k&3 = quarter turns clockwise
+function orient(cells,k){
+  let c=cells.map(p=>p.slice());
+  if(k&4) c=c.map(([x,y])=>[-x,y]);
+  for(let i=0;i<(k&3);i++) c=c.map(([x,y])=>[-y,x]);
+  const mx=Math.min(...c.map(p=>p[0])), my=Math.min(...c.map(p=>p[1]));
+  return c.map(([x,y])=>[x-mx,y-my]);
+}
+function buildPlacements(){
+  return PIECES.map(p=>{
+    const seen=new Map();
+    for(let k=0;k<8;k++){
+      const o=orient(p.cells,k);
+      for(let r=-1;r<ROWS;r++) for(let c=-1;c<COLS;c++){
+        const idx=o.map(([x,y])=>cellIndex(x+c,y+r)); if(idx.some(i=>i<0)) continue;
+        const key=idx.slice().sort((a,b)=>a-b).join(','); const prev=seen.get(key);
+        if(prev && !((prev.k&4)&&!(k&4))) continue;   // prefer an unmirrored way to reach the same cells
+        let lo=0,hi=0; for(const i of idx){ if(i<31) lo|=1<<i; else hi|=1<<(i-31); }
+        seen.set(key,{k,c,r,cells:idx,min:Math.min(...idx),lo,hi});
+      }
+    }
+    return [...seen.values()];
+  });
+}
+const PLACE=buildPlacements();
+const BYMIN=PLACE.map(pl=>{ const a=CELLS.map(()=>[]); pl.forEach(p=>a[p.min].push(p)); return a; });
+// blocked: list of cell indices that must stay uncovered. fixed: per-piece placement or null.
+function solve(blocked,fixed,limit=1,budget=3e7,order=null){
+  const N=CELLS.length, NP=PIECES.length, ORD=order||PIECES.map((_,i)=>i);
+  let lo=0,hi=0,used=0; const sol=PIECES.map(()=>null);
+  for(const i of blocked){ if(i<31) lo|=1<<i; else hi|=1<<(i-31); }
+  for(let i=0;i<NP;i++){ const f=fixed[i]; if(!f) continue; if((lo&f.lo)||(hi&f.hi)) return {count:0,first:null,aborted:false}; lo|=f.lo; hi|=f.hi; used|=1<<i; sol[i]=f; }
+  let count=0,first=null,nodes=0,aborted=false; const HIM=(1<<(N-31))-1;
+  function firstEmpty(){ if(lo!==0x7fffffff){ const v=~lo&0x7fffffff; return 31-Math.clz32(v&-v); } const v=~hi&HIM; if(!v) return -1; return 62-Math.clz32(v&-v); }
+  function rec(){
+    if(++nodes>budget){ aborted=true; return true; }
+    const e=firstEmpty();
+    if(e<0){ count++; if(!first) first=sol.slice(); return count>=limit; }
+    for(let oi=0;oi<NP;oi++){ const i=ORD[oi]; if(used>>i&1) continue;
+      const list=BYMIN[i][e];
+      for(let j=0;j<list.length;j++){ const p=list[j]; if((lo&p.lo)||(hi&p.hi)) continue;
+        lo|=p.lo; hi|=p.hi; used|=1<<i; sol[i]=p;
+        const stop=rec();
+        lo&=~p.lo; hi&=~p.hi; used&=~(1<<i); sol[i]=null;
+        if(stop) return true; } }
+    return false;
+  }
+  rec(); return {count,first,aborted,nodes};
+}
+if(typeof module!=='undefined'&&module.exports) module.exports={CELLS,cellIndex,monthCell,dayCell,PIECES,orient,PLACE,solve};
+
+(function(){
+const NS='http://www.w3.org/2000/svg';
+const S=40;                                  // one board cell
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const N=PIECES.length;
+const MONTHS_EN=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+const MONTHS_ZH=['一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'];
+const DIM=[31,29,31,30,31,30,31,31,30,31,30,31];
+const f2=n=>Math.round(n*100)/100;
+const $=id=>document.getElementById(id);
+function el(tag,attrs,parent){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(parent) parent.appendChild(e); return e; }
+
+// ---------- outlines ----------
+function outlinePath(cells,ox=0,oy=0){
+  const cnt=new Map();
+  const add=(x1,y1,x2,y2)=>{ const a=x1+','+y1, b=x2+','+y2, k=a<b?a+'|'+b:b+'|'+a; cnt.set(k,(cnt.get(k)||0)+1); };
+  cells.forEach(([c,r])=>{ add(c,r,c+1,r); add(c+1,r,c+1,r+1); add(c,r+1,c+1,r+1); add(c,r,c,r+1); });
+  let d='';
+  cnt.forEach((n,k)=>{ if(n!==1) return; const [a,b]=k.split('|').map(s=>s.split(',').map(Number)); d+=`M${f2(ox+a[0]*S)} ${f2(oy+a[1]*S)}L${f2(ox+b[0]*S)} ${f2(oy+b[1]*S)}`; });
+  return d;
+}
+const rectsPath=(cells,inset=0)=>cells.map(([c,r])=>`M${c*S+inset} ${r*S+inset}h${S-2*inset}v${S-2*inset}h${-(S-2*inset)}Z`).join('');
+function shade(hex,f){ const n=parseInt(hex.slice(1),16); let r=n>>16,g=n>>8&255,b=n&255;
+  const m=v=>Math.max(0,Math.min(255,Math.round(f<0?v*(1+f):v+(255-v)*f)));
+  return '#'+[m(r),m(g),m(b)].map(v=>v.toString(16).padStart(2,'0')).join(''); }
+
+// ---------- board ----------
+const svg=$('table'), boardLayer=$('boardLayer'), ghostLayer=$('ghostLayer'), pieceLayer=$('pieceLayer'), stage=$('stage');
+const FR=16;  // frame width around the recess
+const BOARD={x0:-FR, y0:-FR, w:7*S+2*FR, h:7*S+2*FR};
+let targetGroup=null;
+(function drawBoard(){
+  el('rect',{x:BOARD.x0,y:BOARD.y0+3,width:BOARD.w,height:BOARD.h,rx:7,fill:'#b89a68'},boardLayer);
+  el('rect',{x:BOARD.x0,y:BOARD.y0,width:BOARD.w,height:BOARD.h,rx:7,fill:'#ecdcb9'},boardLayer);
+  el('rect',{x:BOARD.x0,y:BOARD.y0,width:BOARD.w,height:BOARD.h,rx:7,fill:'url(#grain)'},boardLayer);
+  el('path',{d:rectsPath(CELLS),fill:'#e2cfa6'},boardLayer);
+  el('path',{d:rectsPath(CELLS),fill:'url(#grain)'},boardLayer);
+  // engraved grid
+  let g=''; CELLS.forEach(([c,r])=>{ g+=`M${c*S} ${r*S}h${S}v${S}`; });
+  el('path',{d:g,fill:'none',stroke:'rgba(150,104,52,.45)','stroke-width':.7},boardLayer);
+  targetGroup=el('g',{},boardLayer);
+  // labels
+  const lab=el('g',{'font-family':'"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif','text-anchor':'middle'},boardLayer);
+  for(let m=0;m<12;m++){ const [c,r]=CELLS[monthCell(m+1)];
+    el('text',{x:c*S+S/2,y:r*S+16.5,'font-size':10,'font-weight':500,'letter-spacing':'.06em',fill:'#9a6a35'},lab).textContent=MONTHS_EN[m];
+    el('text',{x:c*S+S/2,y:r*S+30,'font-size':m>=10?9:10,fill:'#9a6a35'},lab).textContent=MONTHS_ZH[m]; }
+  for(let d=1;d<=31;d++){ const [c,r]=CELLS[dayCell(d)];
+    el('text',{x:c*S+S/2,y:r*S+S/2+7,'font-size':19,'font-weight':500,fill:'none',stroke:'#a4733d','stroke-width':.9},lab).textContent=d; }
+  // laser-cut edge of the recess
+  el('path',{d:outlinePath(CELLS),fill:'none',stroke:'#5b3d1f','stroke-width':2.2,'stroke-linecap':'square'},boardLayer);
+  el('text',{x:BOARD.x0+BOARD.w-FR-2,y:7*S+FR*0.72,'text-anchor':'end','font-size':9,'font-style':'italic',fill:'#b0895a','font-family':'Georgia,serif'},boardLayer).textContent='Calendar puzzle';
+})();
+
+// ---------- state ----------
+const PKEY=PLACE.map(pl=>{ const m=new Map(); pl.forEach(p=>m.set(p.cells.slice().sort((a,b)=>a-b).join(','),p)); return m; });
+let st;
+function freshState(month,day){ return {k:Array(N).fill(0),pos:Array(N).fill(null),month,day,hints:0,elapsed:0,started:false,done:false,revealed:false}; }
+const oc=i=>orient(PIECES[i].cells,st.k[i]);
+const targets=()=>[monthCell(st.month),dayCell(st.day)];
+let solCount=0;
+
+// ---------- pieces ----------
+const pe=[], T=[]; let selected=-1;
+for(let i=0;i<N;i++){ const g=el('g',{class:'piece','data-i':i},pieceLayer); const inner=el('g',{},g); pe.push({g,inner}); T.push({x:0,y:0,s:1,anim:0}); }
+function renderPiece(i){
+  const {inner}=pe[i]; inner.innerHTML='';
+  const cells=oc(i), col=PIECES[i].color, light=col==='#f4f3ee';
+  const body=el('g',{filter:'url(#rest)'},inner);
+  el('path',{d:rectsPath(cells),fill:col,stroke:col,'stroke-width':.6},body);
+  el('path',{d:rectsPath(cells),fill:'url(#grain)'},body);
+  const dark=col==='#26262a';
+  el('path',{d:outlinePath(cells),fill:'none',stroke:light?'#9c978c':dark?'#77777e':shade(col,-0.45),'stroke-width':1.3,'stroke-linecap':'square'},inner);
+  el('path',{d:outlinePath(cells),class:'selpath',fill:'none',style:'stroke:var(--accent)','stroke-width':3,'stroke-linecap':'square'},inner);
+}
+function bbox(i){ const c=oc(i); const w=Math.max(...c.map(p=>p[0]))+1, h=Math.max(...c.map(p=>p[1]))+1; return {cx:w*S/2,cy:h*S/2,w,h}; }
+let L={homes:[],scale:.6};
+function targetOf(i){
+  if(st.pos[i]) return {x:st.pos[i].c*S,y:st.pos[i].r*S,s:1};
+  const s=L.scale, b=bbox(i), h=L.homes[i]; return {x:h[0]-s*b.cx,y:h[1]-s*b.cy,s};
+}
+function setT(i,t){ Object.assign(T[i],{x:t.x,y:t.y,s:t.s}); pe[i].g.setAttribute('transform',`translate(${f2(t.x)} ${f2(t.y)}) scale(${f2(t.s)})`); }
+const ease=t=>1-Math.pow(1-t,3);
+function moveTo(i,t,dur=200){
+  const from={x:T[i].x,y:T[i].y,s:T[i].s}, id=++T[i].anim;
+  if(RM||dur<=0){ setT(i,t); return; }
+  const t0=performance.now();
+  (function step(now){ if(T[i].anim!==id) return; const p=Math.min(1,(now-t0)/dur), e=ease(p);
+    setT(i,{x:from.x+(t.x-from.x)*e,y:from.y+(t.y-from.y)*e,s:from.s+(t.s-from.s)*e}); T[i].anim=id; if(p<1) requestAnimationFrame(step); })(t0);
+}
+function animInner(i,fn,dur=220){
+  const inner=pe[i].inner; if(RM){ inner.removeAttribute('transform'); return; }
+  const t0=performance.now();
+  (function step(now){ const p=Math.min(1,(now-t0)/dur); inner.setAttribute('transform',fn(ease(p))); if(p<1) requestAnimationFrame(step); else inner.removeAttribute('transform'); })(t0);
+}
+function select(i){ selected=i; pe.forEach((p,j)=>p.g.classList.toggle('sel',j===i)); }
+
+// ---------- layout ----------
+function layout(){
+  if(!st) return;
+  const w=stage.clientWidth||800, h=stage.clientHeight||500;
+  const bx0=BOARD.x0-4, bx1=BOARD.x0+BOARD.w+4, by0=BOARD.y0-4, by1=BOARD.y0+BOARD.h+8;
+  const homes=[]; let vb;
+  if(w/h>1.05){
+    const cw=118, rh=(by1-by0)/4; L.scale=.6;
+    for(let i=0;i<N;i++){ const col=i%2, row=Math.floor(i/2); homes[i]=[bx1+14+cw*(col+.5), by0+rh*(row+.5)]; }
+    vb=[bx0,by0,(bx1-bx0)+14+2*cw+6,by1-by0];
+  } else {
+    const cw=(bx1-bx0)/3, rh=86, ty0=by1+2; L.scale=.5;
+    const order=[0,4,1,2,3,5,6,7];
+    order.forEach((i,idx)=>{ const col=idx%3, row=Math.floor(idx/3); homes[i]=[bx0+cw*(col+.5), ty0+rh*(row+.5)]; });
+    vb=[bx0,by0,bx1-bx0,ty0+3*rh-by0];
+  }
+  L.homes=homes; svg.setAttribute('viewBox',vb.map(f2).join(' '));
+  for(let i=0;i<N;i++) if(!(drag&&drag.active&&drag.i===i)) setT(i,targetOf(i));
+}
+
+// ---------- rules ----------
+function occupancy(except){ const occ=new Set(targets()); for(let j=0;j<N;j++){ if(j===except||!st.pos[j]) continue; oc(j).forEach(([a,b])=>occ.add(cellIndex(a+st.pos[j].c,b+st.pos[j].r))); } return occ; }
+function canPlace(i,k,c,r){ const occ=occupancy(i); return orient(PIECES[i].cells,k).every(([a,b])=>{ const x=cellIndex(a+c,b+r); return x>=0&&!occ.has(x); }); }
+const rotK=k=>(k&4)|((k+1)&3);
+const flipK=k=>((k&4)^4)|((4-(k&3))&3);
+const placedCount=()=>st.pos.filter(Boolean).length;
+
+// ---------- UI bits ----------
+let toastTimer=0;
+function toast(msg,ms=3400){ const t=$('toast'); t.textContent=msg; t.classList.remove('hide'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.add('hide'),ms); }
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+const dateLabel=()=>`${st.month} 月 ${st.day} 日`;
+function stats(){ $('sPlaced').textContent=placedCount(); $('sTime').textContent=fmt(Math.floor(st.elapsed)); $('sHints').textContent=st.revealed?'解答':st.hints; }
+let lastTick=performance.now();
+setInterval(()=>{ const now=performance.now(); if(st&&st.started&&!st.done&&document.visibilityState==='visible'){ st.elapsed+=(now-lastTick)/1000; stats(); } lastTick=now; },500);
+function save(){ try{ localStorage.setItem('calpuzzle-v1',JSON.stringify(st)); }catch(e){} }
+function after(){ stats(); save(); if(!st.done&&placedCount()===N){ st.done=true; save(); showWin(); } }
+function showWin(){
+  $('winTitle').textContent=st.revealed?'這是其中一組解':'拼好了';
+  $('winText').textContent=(st.revealed?'':`用時 ${fmt(Math.floor(st.elapsed))}，提示 ${st.hints} 次。`)+`${dateLabel()}一共有 ${solCount} 種拼法。`;
+  $('win').hidden=false;
+  if(!RM){ const t0=performance.now(); (function wave(now){ const p=(now-t0)/1000; pe.forEach((x,j)=>{ const a=Math.max(0,Math.sin(Math.min(1,Math.max(0,p*2-j*.1))*Math.PI)); x.g.style.filter=a>0.01?`brightness(${1+a*.3})`:''; }); if(p<1.6) requestAnimationFrame(wave); else pe.forEach(x=>x.g.style.filter=''); })(t0); }
+}
+function drawTargets(){
+  targetGroup.innerHTML='';
+  targets().forEach(i=>{ const [c,r]=CELLS[i];
+    el('rect',{x:c*S+2.5,y:r*S+2.5,width:S-5,height:S-5,rx:4,fill:'none',style:'stroke:var(--accent)','stroke-width':2.2},targetGroup); });
+}
+
+// ---------- date controls ----------
+const selM=$('selMonth'), selD=$('selDay');
+for(let m=1;m<=12;m++){ const o=document.createElement('option'); o.value=m; o.textContent=`${m} 月`; selM.appendChild(o); }
+function fillDays(m,keep){ selD.innerHTML=''; for(let d=1;d<=DIM[m-1];d++){ const o=document.createElement('option'); o.value=d; o.textContent=`${d} 日`; selD.appendChild(o); } selD.value=Math.min(keep||1,DIM[m-1]); }
+function syncDateUI(){ selM.value=st.month; fillDays(st.month,st.day); }
+function countSolutions(){
+  solCount=solve(targets(),PIECES.map(()=>null),1e9,1e9).count;
+  const tag=solCount<=15?'（偏難）':solCount>=150?'（偏簡單）':'';
+  $('sols').innerHTML=`這一天共有 <b>${solCount}</b> 種拼法${tag}`;
+}
+function today(){ const d=new Date(); return [d.getMonth()+1,d.getDate()]; }
+
+// ---------- game control ----------
+function newGame(month,day,msg){
+  st=freshState(month,day);
+  $('win').hidden=true; syncDateUI(); drawTargets(); countSolutions();
+  for(let i=0;i<N;i++) renderPiece(i); select(-1); clearGhost(); layout(); stats(); save();
+  toast(msg||`把 8 塊木塊放進木盤，只露出 ${dateLabel()}。`,4200);
+}
+function load(obj){
+  if(!obj||!Array.isArray(obj.k)||obj.k.length!==N||!obj.month||!obj.day) return false;
+  st=Object.assign(freshState(obj.month,obj.day),obj);
+  syncDateUI(); drawTargets(); countSolutions();
+  for(let i=0;i<N;i++) renderPiece(i); layout(); stats(); $('win').hidden=!st.done; if(st.done) showWin(); return true;
+}
+function startClock(){ if(!st.started){ st.started=true; lastTick=performance.now(); } }
+
+function rotate(i,pivot){ transformPiece(i,rotK(st.k[i]),pivot,'rot'); }
+function flip(i,pivot){ transformPiece(i,flipK(st.k[i]),pivot,'flip'); }
+function transformPiece(i,nk,pivot,kind){
+  if(i<0){ toast('先點一下要轉的木塊'); return; }
+  if(pivot==null) pivot=2;
+  const old=oc(i), nw=orient(PIECES[i].cells,nk);
+  if(st.pos[i]){
+    const wc=st.pos[i].c+old[pivot][0], wr=st.pos[i].r+old[pivot][1], c=wc-nw[pivot][0], r=wr-nw[pivot][1];
+    if(!canPlace(i,nk,c,r)){ shake(i); toast('這裡轉不開，先拖出木盤再轉'); return; }
+    st.pos[i]={c,r};
+  }
+  st.k[i]=nk; renderPiece(i); startClock(); setT(i,targetOf(i));
+  let px,py; if(st.pos[i]){ px=nw[pivot][0]*S+S/2; py=nw[pivot][1]*S+S/2; } else { const b=bbox(i); px=b.cx; py=b.cy; }
+  if(kind==='rot') animInner(i,e=>`rotate(${f2(-90*(1-e))} ${f2(px)} ${f2(py)})`);
+  else animInner(i,e=>`translate(${f2(px)} 0) scale(${f2(-1+2*e)} 1) translate(${f2(-px)} 0)`,240);
+  after();
+}
+function shake(i){ animInner(i,e=>`translate(${f2(Math.sin(e*Math.PI*5)*3*(1-e))} 0)`,320); }
+
+// ---------- dragging ----------
+let drag=null;
+function svgPt(e){ const p=svg.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; const m=svg.getScreenCTM(); if(!m) return [0,0]; const q=p.matrixTransform(m.inverse()); return [q.x,q.y]; }
+function nearestCell(i,pt){ const t=T[i], lx=(pt[0]-t.x)/t.s, ly=(pt[1]-t.y)/t.s; let best=0,bd=1e9; oc(i).forEach(([a,b],j)=>{ const d=(a*S+S/2-lx)**2+(b*S+S/2-ly)**2; if(d<bd){bd=d;best=j;} }); return best; }
+function clearGhost(){ ghostLayer.innerHTML=''; }
+function drawGhost(i,c,r){ clearGhost(); const cells=oc(i).map(([a,b])=>[a+c,b+r]);
+  el('path',{d:rectsPath(cells),style:'fill:var(--accent)','fill-opacity':.22},ghostLayer);
+  el('path',{d:outlinePath(cells),fill:'none',style:'stroke:var(--accent)','stroke-width':1.6},ghostLayer); }
+svg.addEventListener('pointerdown',e=>{
+  if(e.button===2) return;
+  const g=e.target.closest&&e.target.closest('.piece'); if(!g){ select(-1); return; }
+  const i=+g.dataset.i; e.preventDefault(); try{ svg.setPointerCapture(e.pointerId); }catch(_){}
+  drag={i,id:e.pointerId,sx:e.clientX,sy:e.clientY,t0:performance.now(),grab:nearestCell(i,svgPt(e)),active:false,touch:e.pointerType!=='mouse',snap:null};
+  select(i);
+});
+svg.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id) return;
+  if(!drag.active){ if(Math.hypot(e.clientX-drag.sx,e.clientY-drag.sy)<7) return; beginDrag(); }
+  const i=drag.i, pt=svgPt(e), lift=drag.touch?30:0;
+  const P=[pt[0],pt[1]-lift], g=oc(i)[drag.grab];
+  T[i].anim++; setT(i,{x:P[0]-(g[0]*S+S/2),y:P[1]-(g[1]*S+S/2),s:1});
+  const c=Math.floor(P[0]/S)-g[0], r=Math.floor(P[1]/S)-g[1];
+  if(canPlace(i,st.k[i],c,r)){ drag.snap={c,r}; drawGhost(i,c,r); } else { drag.snap=null; clearGhost(); }
+});
+function beginDrag(){ const i=drag.i; drag.active=true; startClock();
+  if(st.pos[i]){ st.pos[i]=null; stats(); }
+  pieceLayer.appendChild(pe[i].g); pe[i].g.setAttribute('filter','url(#lift)'); svg.classList.add('dragging'); }
+function endDrag(e,cancel){
+  if(!drag||(e&&e.pointerId!==drag.id)) return;
+  const d=drag; drag=null; svg.classList.remove('dragging'); clearGhost();
+  if(!d.active){ if(!cancel&&performance.now()-d.t0<450) rotate(d.i,d.grab); return; }
+  pe[d.i].g.removeAttribute('filter');
+  if(!cancel&&d.snap) st.pos[d.i]=d.snap;
+  moveTo(d.i,targetOf(d.i),st.pos[d.i]?110:230);
+  after();
+}
+svg.addEventListener('pointerup',e=>endDrag(e,false));
+svg.addEventListener('pointercancel',e=>endDrag(e,true));
+svg.addEventListener('contextmenu',e=>{
+  e.preventDefault();
+  const g=e.target.closest&&e.target.closest('.piece'); if(!g) return;
+  if(drag&&drag.active) return; drag=null;
+  const i=+g.dataset.i; select(i); flip(i,nearestCell(i,svgPt(e)));
+});
+
+// ---------- hint / solve ----------
+function fixedNow(skip){ const f=Array(N).fill(null);
+  for(let j=0;j<N;j++){ if(j===skip||!st.pos[j]) continue; const key=oc(j).map(([a,b])=>cellIndex(a+st.pos[j].c,b+st.pos[j].r)).sort((a,b)=>a-b).join(','); f[j]=PKEY[j].get(key)||null; }
+  return f; }
+function shuffled(){ const a=PIECES.map((_,i)=>i); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function placeFrom(j,p,dur=260){ st.k[j]=p.k; st.pos[j]={c:p.c,r:p.r}; renderPiece(j); pieceLayer.appendChild(pe[j].g); moveTo(j,targetOf(j),dur); }
+function hint(){
+  if(st.done) return;
+  const res=solve(targets(),fixedNow(-1),1,3e7,shuffled());
+  if(res.first){
+    const occ=occupancy(-1); let firstEmpty=-1; for(let c=0;c<CELLS.length;c++) if(!occ.has(c)){ firstEmpty=c; break; }
+    let j=res.first.findIndex((p,idx)=>p&&!st.pos[idx]&&p.cells.includes(firstEmpty));
+    if(j<0) j=res.first.findIndex((p,idx)=>p&&!st.pos[idx]);
+    st.hints++; startClock(); select(j); placeFrom(j,res.first[j],420);
+    toast('目前的擺法還有解，幫你放了一塊。'); after(); return;
+  }
+  const bad=[]; for(let j=0;j<N;j++){ if(!st.pos[j]) continue; if(solve(targets(),fixedNow(j),1,3e6).first) bad.push(j); }
+  st.hints++; after();
+  if(bad.length){ bad.forEach(j=>shake(j)); select(bad[0]); toast(bad.length===1?'目前這樣無解。剛剛晃動的那塊放錯了，拿掉它就有解。':`目前這樣無解。晃動的 ${bad.length} 塊裡任拿掉一塊就有解。`,5200); }
+  else toast('目前這樣無解，而且不只錯一塊。試著多拿掉幾塊重新排。',5200);
+}
+let solveArm=0;
+function revealSolution(){
+  const b=$('bSolve');
+  if(!solveArm){ b.textContent='確定要看？'; b.classList.add('warn'); solveArm=setTimeout(()=>{ solveArm=0; b.textContent='看解答'; b.classList.remove('warn'); },3000); return; }
+  clearTimeout(solveArm); solveArm=0; b.textContent='看解答'; b.classList.remove('warn');
+  let res=solve(targets(),fixedNow(-1),1,3e7,shuffled());
+  if(!res.first){ for(let j=0;j<N;j++) st.pos[j]=null; res=solve(targets(),fixedNow(-1),1,3e7,shuffled()); }
+  if(!res.first) return toast('找不到解，請按「重來」');
+  st.revealed=true; let d=0;
+  res.first.forEach((p,j)=>{ if(p&&!st.pos[j]){ setTimeout(()=>placeFrom(j,p,320),RM?0:d); d+=90; } });
+  for(let j=0;j<N;j++) if(!res.first[j]||st.pos[j]) setT(j,targetOf(j));
+  setTimeout(after,RM?0:d+350);
+}
+function nextDay(){ let m=st.month, d=st.day+1; if(d>DIM[m-1]){ d=1; m=m%12+1; } newGame(m,d); }
+function randomDay(){ const m=1+Math.floor(Math.random()*12), d=1+Math.floor(Math.random()*DIM[m-1]); newGame(m,d); }
+
+// ---------- wiring ----------
+$('bRot').onclick=()=>rotate(selected,null);
+$('bFlip').onclick=()=>flip(selected,null);
+$('bHint').onclick=hint;
+$('bSolve').onclick=revealSolution;
+$('bReset').onclick=()=>newGame(st.month,st.day,'木塊都收回來了，重新開始。');
+selM.onchange=()=>{ const m=+selM.value; newGame(m,Math.min(+selD.value||1,DIM[m-1])); };
+selD.onchange=()=>newGame(+selM.value,+selD.value);
+$('bToday').onclick=()=>{ const [m,d]=today(); newGame(m,d); };
+$('bRandom').onclick=randomDay;
+$('winNext').onclick=nextDay;
+$('winRandom').onclick=randomDay;
+$('winClose').onclick=()=>{ $('win').hidden=true; };
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey||e.altKey) return;
+  const k=e.key.toLowerCase();
+  if(k==='r') rotate(selected,null); else if(k==='f') flip(selected,null); else if(k==='h') hint(); else if(k==='escape') select(-1);
+});
+new ResizeObserver(()=>layout()).observe(stage);
+
+function start(data){
+  let ok=false;
+  if(data&&data.k) ok=load(data);
+  if(!ok){ try{ ok=load(JSON.parse(localStorage.getItem('calpuzzle-v1')||'null')); }catch(e){ ok=false; } }
+  const [tm,td]=today();
+  if(!ok) newGame(tm,td,`今天是 ${tm} 月 ${td} 日。把 8 塊木塊放進木盤，只露出今天的月份和日期。`);
+  else if(st.done||(st.month!==tm||st.day!==td)&&placedCount()===0) newGame(tm,td,`今天是 ${tm} 月 ${td} 日。把 8 塊木塊放進木盤，只露出今天的月份和日期。`);
+  else toast(`接著上次的進度（${dateLabel()}）。想換成今天就按「今天」。`);
+}
+window.claude?.hot?.snapshot?.(()=>JSON.parse(JSON.stringify(st)));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+})();
+</script>
+</body>
+</html>
