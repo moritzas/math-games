@@ -16,6 +16,7 @@
     --bad:#e03131;
     --cell:44px;      /* set by JS */
     --tray:30px;      /* set by JS */
+    --tgap:8px;
   }
   *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
   html,body{margin:0;}
@@ -24,12 +25,12 @@
     color:var(--ink);
     font-family:"Trebuchet MS","Helvetica Neue",Helvetica,"PingFang TC","Noto Sans TC",system-ui,sans-serif;
     display:flex; justify-content:center;
-    padding:16px 12px 40px;
+    padding:12px 12px calc(12px + env(safe-area-inset-bottom, 0px));
     overscroll-behavior:none;
   }
   .app{width:100%; max-width:600px;}
 
-  header{margin:0 2px 12px;}
+  header{margin:0 2px 8px;}
   .titlebar{display:flex;align-items:baseline;gap:10px;}
   .home-link{margin-left:auto;flex:0 0 auto;font-size:13px;white-space:nowrap;
     color:#8a8578;text-decoration:none;}
@@ -51,11 +52,11 @@
     padding:.15em .45em; white-space:nowrap;
   }
   h1 .now:empty{display:none;}
-  .sub{margin:8px 2px 0; color:#5a5648; font-size:14px; line-height:1.5;}
+  .sub{margin:6px 2px 0; color:#5a5648; font-size:14px; line-height:1.5;}
 
   .hud{
     display:flex; align-items:center; gap:6px; flex-wrap:wrap;
-    margin:14px 0 12px;
+    margin:8px 0 10px;
   }
   .stat{
     font-size:13px; letter-spacing:.03em; color:#5a5648;
@@ -80,7 +81,7 @@
   /* Mode / level selector */
   .modebar{
     display:flex; gap:6px; flex-wrap:nowrap; align-items:stretch;
-    margin:6px 0 10px;
+    margin:4px 0 8px;
   }
   .modebtn{
     flex:1 1 0; min-width:0; padding:6px 4px; text-align:center;
@@ -129,11 +130,13 @@
   .ghost.bad{border-color:var(--bad); background:rgba(224,49,49,.16);}
 
   /* Pieces */
-  .tray-label{margin:22px 2px 10px; font-size:13px; color:#5a5648; letter-spacing:.02em;}
+  .tray-label{margin:12px auto 6px; font-size:13px; color:#5a5648; letter-spacing:.02em; width:calc(var(--cell)*8 + 20px); max-width:100%;}
   .tray{
-    display:flex; flex-wrap:wrap; gap:12px 12px; align-content:flex-start;
+    display:flex; flex-wrap:wrap; gap:var(--tgap) var(--tgap); align-content:flex-start; align-items:flex-start;
     min-height:var(--tray);
+    width:calc(var(--cell)*8 + 20px); max-width:100%; margin:0 auto;
   }
+  .tray-break{flex-basis:100%; height:0; margin-top:calc(var(--tgap) * -1);}
   .piece{
     position:relative;
     border:2px solid var(--ink);
@@ -410,10 +413,29 @@
     return a + '×' + b;
   }
 
+  // Tray layout: with all 11 pieces in the tray they form three rows, 3, 2 and 1 cells tall,
+  // each at most 12 tray-cells wide, so the whole set needs only 6 tray-cells of height.
+  const TRAY_ORDER = ['a','b','e','i','f','|','c','d','j','k','|','g','h'];
+  const TRAY_ROT = {e:1, i:1};          // 2×3 and 1×3 stand upright in the first row
+  const TRAY_GAP = 8;
+  function trayFor(c){                   // tray cell for a given board cell
+    return Math.max(12, Math.min(Math.round(c * 0.66), Math.floor((8*c + 20 - 4*TRAY_GAP) / 12)));
+  }
   function computeCells(){
     const maxW = Math.min(window.innerWidth - 44, 560);
-    cell = Math.max(30, Math.min(Math.floor(maxW / 8), 62));
-    trayCell = Math.round(cell * 0.66);
+    let c = Math.max(30, Math.min(Math.floor(maxW / 8), 62));
+    // Shrink until the board and the full tray fit the screen height (judged with the level menu closed).
+    const wrap = board.parentElement, label = document.querySelector('.tray-label');
+    const menu = document.getElementById('levelmenu');
+    const menuH = menu && !menu.classList.contains('hidden') ? menu.offsetHeight + 10 : 0;
+    const boardTop = wrap.getBoundingClientRect().top + window.scrollY - menuH;
+    const labelH = label.offsetHeight + 18;
+    const bottom = 14 + (parseFloat(getComputedStyle(document.body).paddingBottom) || 12);
+    const total = c => boardTop + 8*c + 20 + labelH + 6*trayFor(c) + 2*TRAY_GAP + bottom;
+    while(c > 26 && total(c) > window.innerHeight) c--;
+    cell = c;
+    trayCell = trayFor(c);
+    document.documentElement.style.setProperty('--tgap', TRAY_GAP + 'px');
     document.documentElement.style.setProperty('--cell', cell + 'px');
     document.documentElement.style.setProperty('--tray', trayCell + 'px');
   }
@@ -423,6 +445,7 @@
     board.querySelectorAll('.piece').forEach(el => el.remove());
     tray.innerHTML = '';
     pieces = {};
+    TRAY_ORDER.forEach((id, idx) => { if(id === '|'){ const br = document.createElement('div'); br.className = 'tray-break'; br.style.order = idx; tray.appendChild(br); } });
     const colorMap = assignColors();
     DEFS.forEach(def => {
       const col = colorMap[def.id];
@@ -431,12 +454,13 @@
       el.style.background = col.fill;
       el.style.color = col.ink;
       el.dataset.id = def.id;
+      el.style.order = TRAY_ORDER.indexOf(def.id);
       const tag = document.createElement('span');
       tag.className = 'tag';
       tag.textContent = baseLabel(def);
       el.appendChild(tag);
       el.addEventListener('pointerdown', onPointerDown);
-      pieces[def.id] = {def, el, rot:0, placed:false, locked:false, r:null, c:null};
+      pieces[def.id] = {def, el, rot:TRAY_ROT[def.id] || 0, placed:false, locked:false, r:null, c:null};
       tray.appendChild(el);
       sizeToTray(pieces[def.id]);
     });
@@ -500,6 +524,7 @@
   function toTray(p){
     if(p.placed){ occupy(p, null); }
     p.placed = false; p.r = p.c = null;
+    if(!p.locked) p.rot = TRAY_ROT[p.def.id] || 0;   // back in its tray orientation so the tray keeps its three rows
     p.el.classList.remove('placed');
     tray.appendChild(p.el);
     sizeToTray(p);
