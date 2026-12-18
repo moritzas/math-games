@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>立體走角落</title>
+<meta name="claude:search" content="An interactive 3D extension of the classic 'walk to a corner' grid puzzle: a ball starts in a corner cube of an a×b×c box and moves diagonally one unit cube per step, reversing direction on each axis when it hits a wall, until it lands in a corner. You set length, width and height, play or step through the path, rotate the 3D view, and see top/front/side projections, a bounce timeline and the lcm step-count formula. Looks like a light graph-paper math tool with coloured axis markers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ec,#15171b);--ink:light-dark(#1b1d22,#eceae4);--mute:light-dark(#686b73,#9da0a7);--card:light-dark(#ffffff,#1f2228);--line:light-dark(#dcd8ce,#343841);--soft:light-dark(#e9e6dd,#2a2e35);--x:#e4572e;--y:#12998d;--z:#3d6fd1;--e:#8a43c9;--g:#f2b705}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.num{font-family:"Space Grotesk","Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;padding:0 14px}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--z);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header.wrap{padding-top:22px;padding-bottom:12px}
+h1{font-size:clamp(30px,6vw,48px);line-height:1.05;margin:0 0 8px;font-weight:900;letter-spacing:.01em}
+header p{margin:0;color:var(--mute);max-width:70ch;font-size:15px}
+.home{display:inline-block;font-size:13px;color:var(--mute);text-decoration:none;margin-bottom:6px}
+.home:hover{color:var(--x)}
+</style>
+<header class="wrap">
+  <a class="home" href="index.html">← 首頁</a>
+  <h1>走角落・立體版</h1>
+  <p>球從左前下角的小立方體出發，每一步斜走到相鄰的立方體（座標 (1,1,1) → (2,2,2)）。碰到哪個方向的牆，那個方向就反過來；走進任何一個角落就停。延伸自國小科展〈走角落數步數的奧秘〉。</p>
+</header>
+
+<style>
+.app{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.app{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}}
+.stage{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;height:min(92vw,560px)}
+@media(min-width:900px){.stage{height:600px}}
+#gl{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.views{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap}
+.views button{min-height:36px;padding:0 10px;font-size:14px;background:color-mix(in srgb,var(--card) 85%,transparent)}
+.hud{position:absolute;right:12px;top:8px;text-align:right;pointer-events:none}
+.hud b{font-size:clamp(30px,6vw,44px);line-height:1}
+.hud span{display:block;color:var(--mute);font-size:13px}
+.hint{position:absolute;left:12px;bottom:8px;color:var(--mute);font-size:13px;pointer-events:none}
+</style>
+<main class="wrap app">
+<section>
+  <div class="stage" id="stage">
+    <canvas id="gl" aria-label="3D 路徑圖，可拖曳旋轉、雙指縮放"></canvas>
+    <div class="views">
+      <button data-v="iso">立體</button><button data-v="top">俯視</button><button data-v="front">前視</button><button data-v="side">側視</button>
+    </div>
+    <div class="hud"><b class="num" id="hudStep">0</b><span class="num" id="hudOf">／ 0 步</span><span class="num" id="hudPos">(1, 1, 1)</span></div>
+    <div class="hint">拖曳旋轉・雙指或滾輪縮放</div>
+  </div>
+</section>
+
+<style>
+.panel{display:grid;gap:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.box h2{font-size:15px;margin:0 0 10px;color:var(--mute);font-weight:700}
+.dims{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dim{border-radius:12px;padding:8px 6px;text-align:center;background:var(--soft)}
+.dim label{display:block;font-size:14px;font-weight:700}
+.dim label i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:0}
+.step{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:4px}
+.step button{width:40px;min-height:40px;padding:0;font-size:20px;line-height:1}
+.step input{width:44px;text-align:center;border:0;background:transparent;font-size:24px;font-weight:700;-moz-appearance:textfield;padding:0}
+.step input::-webkit-inner-spin-button{display:none}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.presets button{min-height:36px;font-size:14px;padding:0 10px;border-radius:999px}
+.play{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.play button{padding:0 4px;font-size:14px}
+#bPlay{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.row{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;flex-wrap:wrap}
+.row input[type=range]{flex:1;accent-color:var(--x);min-height:32px}
+.toggles{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:14px}
+.toggles label{display:flex;align-items:center;gap:6px;min-height:36px;cursor:pointer}
+.toggles input{width:18px;height:18px;accent-color:var(--z)}
+</style>
+<section class="panel">
+  <div class="box">
+    <h2>盒子大小（以小立方體計）</h2>
+    <div class="dims" id="dims"></div>
+    <div class="presets" id="presets"></div>
+  </div>
+  <div class="box">
+    <div class="play">
+      <button id="bReset">重來</button><button id="bPrev">上一步</button><button id="bPlay">播放</button><button id="bNext">下一步</button><button id="bEnd">走完</button>
+    </div>
+    <div class="row"><span>速度</span><input type="range" id="speed" min="1" max="30" value="4" aria-label="速度"><span class="num" id="speedV">4 步/秒</span></div>
+    <div class="toggles">
+      <label><input type="checkbox" id="oCells" checked>走過的格子</label>
+      <label><input type="checkbox" id="oLabels">步數編號</label>
+      <label><input type="checkbox" id="oGrid">全部格線</label>
+    </div>
+  </div>
+
+<style>
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.big b{font-size:44px;line-height:1}
+.big span{color:var(--mute);font-size:14px}
+.formula{margin:6px 0 0;font-size:15px}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.kv div{background:var(--soft);border-radius:10px;padding:8px 10px}
+.kv small{display:block;color:var(--mute);font-size:13px}
+.kv b{font-size:20px}
+.turns{margin:12px 0 0;padding:0;list-style:none;font-size:14px;display:grid;gap:4px}
+.turns i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+</style>
+  <div class="box" id="stats">
+    <h2>這個盒子</h2>
+    <div class="big"><b class="num" id="sT">0</b><span>步走到角落</span></div>
+    <p class="formula num" id="sF"></p>
+    <ul class="turns num" id="sTurns"></ul>
+    <div class="kv">
+      <div><small id="lFace">只撞到一面</small><b class="num" id="sFace">0</b> 次</div>
+      <div><small>剛好撞進稜線</small><b class="num" id="sEdge">0</b> 次</div>
+      <div><small>停在哪個角</small><b class="num" id="sEnd">-</b></div>
+      <div><small>經過的格子</small><b class="num" id="sCells">0</b></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<style>
+.lower{margin-top:16px;display:grid;gap:16px;padding-bottom:40px}
+.proj{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.proj figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px}
+.proj canvas{width:100%;display:block}
+.proj figcaption{font-size:14px;font-weight:700;margin-bottom:6px}
+.proj figcaption span{color:var(--mute);font-weight:400}
+.note{color:var(--mute);font-size:14px;margin:0}
+#tl{width:100%;height:96px;display:block;touch-action:none;cursor:pointer}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mute);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+summary{cursor:pointer;font-weight:700;min-height:32px}
+.scroll{max-height:420px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{position:sticky;top:0;background:var(--card);color:var(--mute);font-weight:700}
+</style>
+<section class="wrap lower">
+  <div class="box">
+    <h2>三視圖：每一張投影都是原本的平面走法</h2>
+    <div class="proj">
+      <figure><figcaption>俯視 <span id="cTop">長×寬</span></figcaption><canvas id="pTop"></canvas></figure>
+      <figure><figcaption>前視 <span id="cFront">長×高</span></figcaption><canvas id="pFront"></canvas></figure>
+      <figure><figcaption>側視 <span id="cSide">寬×高</span></figcaption><canvas id="pSide"></canvas></figure>
+    </div>
+    <p class="note" style="margin-top:10px">投影走到平面棋盤的角落時，立體的球其實是撞進一條稜線，那兩個方向同時反轉，所以投影會沿原路折回、繼續走。</p>
+  </div>
+  <div class="box">
+    <h2>轉向時間軸（點或拖曳可跳到那一步）</h2>
+    <canvas id="tl"></canvas>
+    <div class="legend"><span><i style="background:var(--x)"></i>長方向轉向</span><span><i style="background:var(--y)"></i>寬方向轉向</span><span><i style="background:var(--z)"></i>高方向轉向</span><span>三排同時有記號＝走進角落</span></div>
+  </div>
+  <details>
+    <summary>碰壁紀錄表</summary>
+    <div class="scroll"><table><thead><tr><th>第幾次</th><th>第幾步</th><th>撞到</th><th>這段走了</th><th>位置</th></tr></thead><tbody id="log"></tbody></table></div>
+  </details>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const AX=['長','寬','高'], AXC=['#e4572e','#12998d','#3d6fd1'], EDGEC='#8a43c9', GOLD='#f2b705';
+const S={A:6,B:5,C:4,cur:0,speed:4,opt:{cells:true,labels:false,grid:false}};
+let P=[],E=[],T=0,L=[],K=0,frac=0,playing=false,needs=true;
+
+const gcd=(a,b)=>{while(b)[a,b]=[b,a%b];return a};
+const lcm=(a,b)=>a/gcd(a,b)*b;
+
+function simulate(){
+  const D=[S.A,S.B,S.C]; L=D.map(n=>n-1); K=L.filter(l=>l>0).length;
+  T=L.reduce((s,l)=>l?(s?lcm(s,l):l):s,0);
+  let p=[0,0,0],v=L.map(l=>l?1:0); P=[p.slice()]; E=[];
+  for(let t=1;t<=T;t++){
+    p=p.map((q,i)=>q+v[i]); const hit=[];
+    for(let i=0;i<3;i++) if(L[i]&&(p[i]===0||p[i]===L[i])){hit.push(i);v[i]=-v[i]}
+    P.push(p.slice()); if(hit.length) E.push({t,hit,pos:p.slice()});
+  }
+}
+
+/* ---------- dimension controls ---------- */
+const dimKeys=['A','B','C'];
+$('dims').innerHTML=dimKeys.map((k,i)=>`<div class="dim"><label for="d${k}"><i style="background:${AXC[i]}"></i>${AX[i]}</label><div class="step"><button data-k="${k}" data-d="-1" aria-label="${AX[i]}減一">−</button><input id="d${k}" class="num" type="number" min="1" max="15" inputmode="numeric"><button data-k="${k}" data-d="1" aria-label="${AX[i]}加一">+</button></div></div>`).join('');
+const presets=[[4,3,1,'4×3（平面例子）'],[6,5,1,'6×5（平面）'],[3,3,3,'3×3×3'],[4,3,2,'4×3×2'],[6,5,4,'6×5×4'],[7,5,3,'7×5×3'],[5,4,7,'5×4×7'],[13,7,5,'13×7×5']];
+$('presets').innerHTML=presets.map((p,i)=>`<button data-p="${i}">${p[3]}</button>`).join('');
+function setDims(a,b,c){
+  S.A=Math.max(1,Math.min(15,a|0||1));S.B=Math.max(1,Math.min(15,b|0||1));S.C=Math.max(1,Math.min(15,c|0||1));
+  S.cur=0;frac=0;stop();rebuild();
+}
+$('dims').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.k;const v={...S};v[k]+=+b.dataset.d;setDims(v.A,v.B,v.C)});
+dimKeys.forEach(k=>$('d'+k).addEventListener('change',e=>{const v={...S};v[k]=+e.target.value;setDims(v.A,v.B,v.C)}));
+$('presets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const p=presets[+b.dataset.p];setDims(p[0],p[1],p[2])});
+
+/* ---------- playback ---------- */
+function stop(){playing=false;$('bPlay').textContent='播放'}
+function play(){if(T===0)return;if(S.cur>=T){S.cur=0;frac=0;refresh()}playing=true;$('bPlay').textContent='暫停';last=performance.now()}
+$('bPlay').onclick=()=>playing?stop():play();
+$('bReset').onclick=()=>{stop();S.cur=0;frac=0;refresh()};
+$('bPrev').onclick=()=>{stop();frac=0;S.cur=Math.max(0,S.cur-1);refresh()};
+$('bNext').onclick=()=>{stop();frac=0;S.cur=Math.min(T,S.cur+1);refresh()};
+$('bEnd').onclick=()=>{stop();frac=0;S.cur=T;refresh()};
+$('speed').oninput=e=>{S.speed=+e.target.value;$('speedV').textContent=S.speed+' 步/秒';save()};
+[['oCells','cells'],['oLabels','labels'],['oGrid','grid']].forEach(([id,k])=>$(id).onchange=e=>{S.opt[k]=e.target.checked;if(k==='cells')refresh();else rebuild(true)});
+
+/* ---------- three.js scene ---------- */
+const canvas=$('gl'),stage=$('stage');
+const R=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,1,0.1,800);
+scene.add(new THREE.AmbientLight(0xffffff,.75));
+const dl=new THREE.DirectionalLight(0xffffff,.55);dl.position.set(6,12,9);scene.add(dl);
+let G=new THREE.Group();scene.add(G);
+let segM,cellM,bncM,ball,labels=[];
+
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const css=v=>{probe.style.color=`var(${v})`;return new THREE.Color(getComputedStyle(probe).color)};
+const W=p=>new THREE.Vector3(p[0]+.5-S.A/2,p[2]+.5-S.C/2,-(p[1]+.5-S.B/2));
+
+function clearGroup(){
+  G.traverse(o=>{o.geometry&&o.geometry.dispose();if(o.material){(o.material.map&&o.material.map.dispose());o.material.dispose()}});
+  scene.remove(G);G=new THREE.Group();scene.add(G);labels=[];
+}
+function lines(pos,color,opacity){
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  return new THREE.LineSegments(g,new THREE.LineBasicMaterial({color,transparent:opacity<1,opacity}));
+}
+function rebuild(keepCur){
+  if(!keepCur){simulate()}
+  clearGroup();
+  const ink=css('--ink'),mute=css('--mute'),A=S.A,B=S.B,C=S.C,x0=-A/2,y0=-C/2,z0=B/2;
+  // outer box
+  G.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(A,C,B)),new THREE.LineBasicMaterial({color:ink})));
+  // grid lines
+  const g=[];
+  const X=i=>x0+i,Y=k=>y0+k,Z=j=>z0-j; // x: length, j: width (depth), k: height
+  if(S.opt.grid){
+    for(let i=0;i<=A;i++)for(let j=0;j<=B;j++)g.push(X(i),Y(0),Z(j),X(i),Y(C),Z(j));
+    for(let i=0;i<=A;i++)for(let k=0;k<=C;k++)g.push(X(i),Y(k),Z(0),X(i),Y(k),Z(B));
+    for(let j=0;j<=B;j++)for(let k=0;k<=C;k++)g.push(X(0),Y(k),Z(j),X(A),Y(k),Z(j));
+  }else{
+    for(let i=0;i<=A;i++)g.push(X(i),Y(0),Z(0),X(i),Y(0),Z(B), X(i),Y(0),Z(B),X(i),Y(C),Z(B));
+    for(let j=0;j<=B;j++)g.push(X(0),Y(0),Z(j),X(A),Y(0),Z(j), X(0),Y(0),Z(j),X(0),Y(C),Z(j));
+    for(let k=0;k<=C;k++)g.push(X(0),Y(k),Z(0),X(0),Y(k),Z(B), X(0),Y(k),Z(B),X(A),Y(k),Z(B));
+  }
+  G.add(lines(g,mute,S.opt.grid?.22:.38));
+  // start cell
+  const st=new THREE.Mesh(new THREE.BoxGeometry(.92,.92,.92),new THREE.MeshLambertMaterial({color:ink,transparent:true,opacity:.75}));
+  st.position.copy(W([0,0,0]));G.add(st);
+  // path segments
+  const m=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),sc=new THREE.Vector3(),col=new THREE.Color();
+  segM=new THREE.InstancedMesh(new THREE.CylinderGeometry(.07,.07,1,10),new THREE.MeshLambertMaterial(),Math.max(1,T));
+  for(let t=1;t<=T;t++){
+    const a=W(P[t-1]),b=W(P[t]),d=b.clone().sub(a),len=d.length();
+    q.setFromUnitVectors(up,d.normalize());sc.set(1,len,1);
+    m.compose(a.add(b).multiplyScalar(.5),q,sc);segM.setMatrixAt(t-1,m);
+    col.copy(mute).lerp(ink,T>1?(t-1)/(T-1):1);segM.setColorAt(t-1,col);
+  }
+  G.add(segM);
+  // visited cells
+  cellM=new THREE.InstancedMesh(new THREE.BoxGeometry(.84,.84,.84),new THREE.MeshBasicMaterial({color:css('--z'),transparent:true,opacity:.1,depthWrite:false}),T+1);
+  for(let t=0;t<=T;t++){m.makeTranslation(...W(P[t]).toArray());cellM.setMatrixAt(t,m)}
+  G.add(cellM);
+  // bounce cells
+  bncM=new THREE.InstancedMesh(new THREE.BoxGeometry(.86,.86,.86),new THREE.MeshLambertMaterial({transparent:true,opacity:.5,depthWrite:false}),Math.max(1,E.length));
+  E.forEach((ev,i)=>{m.makeTranslation(...W(ev.pos).toArray());bncM.setMatrixAt(i,m);
+    col.set(ev.hit.length===K?GOLD:ev.hit.length>1?EDGEC:AXC[ev.hit[0]]);bncM.setColorAt(i,col)});
+  G.add(bncM);
+  // ball
+  ball=new THREE.Mesh(new THREE.SphereGeometry(.3,28,18),new THREE.MeshLambertMaterial({color:GOLD,emissive:0x3a2800}));
+  G.add(ball);
+  // labels
+  if(S.opt.labels&&T<=400){
+    for(let t=0;t<=T;t++){
+      const c=document.createElement('canvas');c.width=c.height=96;const x=c.getContext('2d');
+      x.font='700 46px "Space Grotesk",sans-serif';x.textAlign='center';x.textBaseline='middle';
+      x.lineWidth=10;x.strokeStyle='#'+css('--bg').getHexString();x.strokeText(t?t:'起',48,50);
+      x.fillStyle='#'+ink.getHexString();x.fillText(t?t:'起',48,50);
+      const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthWrite:false}));
+      const p=W(P[t]);if(t){const d=W(P[t-1]).sub(p).multiplyScalar(.24);p.add(d)}
+      p.y+=.05;sp.position.copy(p);sp.scale.set(.42,.42,1);G.add(sp);labels.push(sp);
+    }
+  }
+  if(!keepCur){S.cur=Math.min(S.cur,T);fit()}
+  else S.cur=Math.min(S.cur,T);
+  stats();refresh();
+}
+
+/* ---------- camera ---------- */
+let th=.62,ph=1.08,tTh=th,tPh=ph,zoom=1,dist=10;
+function fit(){dist=Math.hypot(S.A,S.B,S.C)*1.5+1.5}
+function placeCam(){
+  const d=dist*zoom/Math.min(1,cam.aspect*1.05);
+  cam.position.set(d*Math.sin(ph)*Math.sin(th),d*Math.cos(ph),d*Math.sin(ph)*Math.cos(th));
+  cam.lookAt(0,0,0);
+}
+const VIEWS={iso:[.62,1.08],top:[0,.001],front:[0,Math.PI/2],side:[Math.PI/2,Math.PI/2]};
+document.querySelector('.views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const v=VIEWS[b.dataset.v];
+  tTh=v[0];tPh=v[1];th=((th+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;needs=true});
+const ptr=new Map();let pinch=null;
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptr.size===2){const [a,b]=[...ptr.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),z:zoom}}});
+canvas.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const o=ptr.get(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptr.size===1){th-=(e.clientX-o[0])*.008;ph=Math.max(.001,Math.min(Math.PI-.001,ph-(e.clientY-o[1])*.008));tTh=th;tPh=ph;needs=true}
+  else if(ptr.size===2&&pinch){const [a,b]=[...ptr.values()];zoom=Math.max(.3,Math.min(3,pinch.z*pinch.d/Math.max(1,Math.hypot(a[0]-b[0],a[1]-b[1]))));needs=true}});
+const up=e=>{ptr.delete(e.pointerId);if(ptr.size<2)pinch=null};
+canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',up);
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(.3,Math.min(3,zoom*Math.exp(e.deltaY*.001)));needs=true},{passive:false});
+
+/* ---------- stats & log ---------- */
+function stats(){
+  const D=[S.A,S.B,S.C];
+  $('sT').textContent=T;
+  const parts=L.map((l,i)=>l?`${D[i]}−1`:null).filter(Boolean);
+  $('sF').textContent=T===0?'起點本身就是角落':parts.length===1?`${parts[0]} = ${T}`:`lcm(${parts.join(', ')}) = lcm(${L.filter(l=>l).join(', ')}) = ${T}`;
+  $('sTurns').innerHTML=L.map((l,i)=>l?`<li><i style="background:${AXC[i]}"></i>${AX[i]}方向轉向 ${T}÷${l}−1 = <b>${T/l-1}</b> 次</li>`:'').join('');
+  const face=E.filter(e=>e.hit.length===1).length,edge=E.filter(e=>e.hit.length>1&&e.hit.length<K).length;
+  $('lFace').textContent=K===3?'只撞到一面':'只撞到一邊';
+  $('sFace').textContent=face;$('sEdge').textContent=K===3?edge:'—';
+  const end=P[T];$('sEnd').textContent=`(${end.map(v=>v+1).join(', ')})`;
+  const cnt=new Map();P.forEach(p=>{const k=p.join();cnt.set(k,(cnt.get(k)||0)+1)});
+  const rep=[...cnt.values()].filter(v=>v>1).length;
+  $('sCells').textContent=`${cnt.size} / ${S.A*S.B*S.C}`+(rep?`（${rep} 格重複）`:'');
+  let prev=0;
+  $('log').innerHTML=E.map((e,i)=>{const kind=e.hit.length===K?'走進角落':e.hit.length>1?'稜（'+e.hit.map(h=>AX[h]).join('+')+'）':AX[e.hit[0]]+'方向的'+(K===3?'面':'邊');
+    const r=`<tr><td>${i+1}</td><td>${e.t}</td><td>${kind}</td><td>${e.t-prev} 步</td><td>(${e.pos.map(v=>v+1).join(', ')})</td></tr>`;prev=e.t;return r}).join('');
+  dimKeys.forEach(k=>$('d'+k).value=S[k]);
+  $('cTop').textContent=`${S.A}×${S.B}`;$('cFront').textContent=`${S.A}×${S.C}`;$('cSide').textContent=`${S.B}×${S.C}`;
+}
+
+/* ---------- per-step refresh ---------- */
+function refresh(){
+  const c=S.cur;
+  segM.count=c;cellM.count=S.opt.cells?c+1:0;
+  let n=0;while(n<E.length&&E[n].t<=c)n++;bncM.count=n;
+  labels.forEach((s,t)=>s.visible=t<=c);
+  segM.instanceMatrix.needsUpdate=true;
+  $('hudStep').textContent=c;$('hudOf').textContent=`／ ${T} 步`;$('hudPos').textContent=`(${P[c].map(v=>v+1).join(', ')})`;
+  $('scrub')&&($('scrub').value=c);
+  needs=true;save();
+}
+function ballPos(){const c=S.cur;if(c>=T||frac<=0)return P[c];const a=P[c],b=P[c+1];return a.map((v,i)=>v+(b[i]-v)*frac)}
+
+/* ---------- 2D projections ---------- */
+const PJ=[['pTop',0,1],['pFront',0,2],['pSide',1,2]];
+function drawProj(){
+  const ink=getComputedStyle(probe).color, cs=getComputedStyle(document.documentElement);
+  probe.style.color='var(--ink)';const inkC=getComputedStyle(probe).color;
+  probe.style.color='var(--line)';const lineC=getComputedStyle(probe).color;
+  const D=[S.A,S.B,S.C],bp=ballPos();
+  for(const [id,i,j] of PJ){
+    const cv=$(id),w=D[i],h=D[j],cw=cv.clientWidth;if(!cw)continue;
+    const cell=Math.min((cw-4)/w,220/h),Wd=cell*w+4,Ht=cell*h+4,dpr=Math.min(devicePixelRatio,2);
+    cv.style.height=Ht+'px';cv.width=cw*dpr;cv.height=Ht*dpr;
+    const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,cw,Ht);
+    const ox=(cw-Wd)/2+2,oy=2,px=v=>ox+(v+.5)*cell,py=v=>oy+(h-v-.5)*cell;
+    x.strokeStyle=lineC;x.lineWidth=1;x.beginPath();
+    for(let a=0;a<=w;a++){x.moveTo(ox+a*cell,oy);x.lineTo(ox+a*cell,oy+h*cell)}
+    for(let b=0;b<=h;b++){x.moveTo(ox,oy+b*cell);x.lineTo(ox+w*cell,oy+b*cell)}
+    x.stroke();x.strokeStyle=inkC;x.lineWidth=1.5;x.strokeRect(ox,oy,w*cell,h*cell);
+    x.fillStyle=inkC;x.globalAlpha=.75;x.fillRect(ox+1,oy+(h-1)*cell+1,cell-2,cell-2);x.globalAlpha=1;
+    x.strokeStyle=inkC;x.lineWidth=Math.max(1.5,cell*.08);x.lineJoin='round';x.globalAlpha=.8;x.beginPath();
+    for(let t=0;t<=S.cur;t++){const p=P[t];t?x.lineTo(px(p[i]),py(p[j])):x.moveTo(px(p[i]),py(p[j]))}
+    x.lineTo(px(bp[i]),py(bp[j]));x.stroke();x.globalAlpha=1;
+    x.fillStyle=GOLD;x.strokeStyle=inkC;x.lineWidth=1.5;x.beginPath();x.arc(px(bp[i]),py(bp[j]),Math.max(4,cell*.26),0,7);x.fill();x.stroke();
+  }
+}
+
+/* ---------- timeline ---------- */
+const tl=$('tl');
+function drawTL(){
+  const cw=tl.clientWidth,ch=96,dpr=Math.min(devicePixelRatio,2);tl.width=cw*dpr;tl.height=ch*dpr;
+  const x=tl.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,cw,ch);
+  probe.style.color='var(--mute)';const mu=getComputedStyle(probe).color;probe.style.color='var(--line)';const li=getComputedStyle(probe).color;
+  probe.style.color='var(--ink)';const ik=getComputedStyle(probe).color;
+  const pad=14,X=t=>pad+(cw-2*pad)*(T?t/T:0),rows=[0,1,2].filter(i=>L[i]);
+  x.font='12px "Space Grotesk",sans-serif';x.fillStyle=mu;x.textBaseline='top';
+  rows.forEach((ax,r)=>{const y=8+r*22;x.fillStyle=li;x.fillRect(pad,y+8,cw-2*pad,2);
+    x.fillStyle=AXC[ax];const step=L[ax];const tw=Math.max(2,Math.min(6,(cw-2*pad)/T*step*.4));
+    for(let t=step;t<=T;t+=step){x.fillRect(X(t)-tw/2,y,tw,18)}});
+  const yb=8+rows.length*22+4;x.fillStyle=mu;x.textAlign='left';x.fillText('0',pad,yb);x.textAlign='right';x.fillText(T,cw-pad,yb);
+  const hx=X(Math.min(T,S.cur+frac));x.strokeStyle=ik;x.lineWidth=2;x.beginPath();x.moveTo(hx,2);x.lineTo(hx,yb-2);x.stroke();
+  x.fillStyle=GOLD;x.beginPath();x.arc(hx,4,5,0,7);x.fill();
+}
+let tlDrag=false;
+const tlSet=e=>{const r=tl.getBoundingClientRect(),pad=14;const t=Math.round((e.clientX-r.left-pad)/(r.width-2*pad)*T);stop();frac=0;S.cur=Math.max(0,Math.min(T,t));refresh()};
+tl.addEventListener('pointerdown',e=>{tlDrag=true;tl.setPointerCapture(e.pointerId);tlSet(e)});
+tl.addEventListener('pointermove',e=>tlDrag&&tlSet(e));
+tl.addEventListener('pointerup',()=>tlDrag=false);
+
+/* ---------- loop ---------- */
+let last=performance.now();
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();needs=true}
+new ResizeObserver(resize).observe(stage);
+const lowerRO=new ResizeObserver(()=>needs=true);lowerRO.observe(document.querySelector('.lower'));
+function loop(now){
+  const dt=Math.min(.1,(now-last)/1000);last=now;
+  if(playing){frac+=dt*S.speed;let ch=false;while(frac>=1){frac-=1;S.cur++;ch=true;if(S.cur>=T){S.cur=T;frac=0;stop();break}}if(ch)refresh();needs=true}
+  if(Math.abs(th-tTh)>1e-4||Math.abs(ph-tPh)>1e-4){th+=(tTh-th)*.18;ph+=(tPh-ph)*.18;needs=true}
+  if(needs){needs=false;ball.position.copy(W(ballPos()));placeCam();R.render(scene,cam);drawProj();drawTL()}
+  requestAnimationFrame(loop);
+}
+
+/* ---------- theme & state ---------- */
+new MutationObserver(()=>rebuild(true)).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>rebuild(true));
+let hot=window.claude?.hot;
+function save(){}
+hot?.snapshot?.(()=>({A:S.A,B:S.B,C:S.C,cur:S.cur,speed:S.speed,opt:S.opt}));
+function start(d){
+  if(d&&d.A){Object.assign(S,{A:d.A,B:d.B,C:d.C,speed:d.speed||4,opt:{...S.opt,...(d.opt||{})}})}
+  $('speed').value=S.speed;$('speedV').textContent=S.speed+' 步/秒';
+  $('oCells').checked=S.opt.cells;$('oLabels').checked=S.opt.labels;$('oGrid').checked=S.opt.grid;
+  const c=d&&d.cur||0;simulate();S.cur=Math.min(c,T);rebuild(true);fit();resize();requestAnimationFrame(loop);
+}
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>
