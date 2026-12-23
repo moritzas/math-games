@@ -17,16 +17,17 @@
   --line:#d0c9bd;
   --accent:#b5432f;
   --accent-soft:rgba(181,67,47,.14);
+  --tray-edge:rgba(39,33,27,.42);
   --font-display:"LXGW WenKai TC","Kaiti TC","STKaiti","BiauKai",serif;
   --font-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
   color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#1d1915;--panel:#27221d;--ink:#efe7dc;--muted:#a89a8a;--line:#3d352d;
-  --accent:#e2775f;--accent-soft:rgba(226,119,95,.18);color-scheme:dark}}
+  --accent:#e2775f;--accent-soft:rgba(226,119,95,.18);--tray-edge:rgba(239,231,220,.72);color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#1d1915;--panel:#27221d;--ink:#efe7dc;--muted:#a89a8a;--line:#3d352d;
-  --accent:#e2775f;--accent-soft:rgba(226,119,95,.18);color-scheme:dark}
+  --accent:#e2775f;--accent-soft:rgba(226,119,95,.18);--tray-edge:rgba(239,231,220,.72);color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
@@ -51,6 +52,8 @@ body{background:var(--bg);color:var(--ink);font-family:var(--font-body);overflow
 .piece{cursor:grab}
 #table.dragging,#table.dragging .piece{cursor:grabbing}
 .selpath{display:none}
+.trayedge{display:none}
+.piece.intray .trayedge{display:inline}
 .piece.sel .selpath{display:inline}
 .toast{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);max-width:min(92%,520px);background:var(--panel);color:var(--ink);
   border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:.88rem;line-height:1.45;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.12);
@@ -433,6 +436,7 @@ function renderPiece(i){
   const {inner}=pe[i]; inner.innerHTML='';
   const cells=oc(i), defs=el('defs',{},inner), body=el('g',{filter:'url(#rest)'},inner);
   THEME.render(i,cells,body,st.k[i],defs);
+  el('path',{d:outlinePath(cells),class:'trayedge',fill:'none',style:'stroke:var(--tray-edge)','stroke-width':1.4,'vector-effect':'non-scaling-stroke','stroke-linecap':'square'},inner);
   el('path',{d:outlinePath(cells),class:'selpath',fill:'none',style:'stroke:var(--accent)','stroke-width':3,'stroke-linecap':'square'},inner);
 }
 function bbox(i){ const c=oc(i); const w=Math.max(...c.map(p=>p[0]))+1, h=Math.max(...c.map(p=>p[1]))+1; return {cx:w*S/2,cy:h*S/2,w,h}; }
@@ -441,7 +445,7 @@ function targetOf(i){
   if(st.pos[i]) return {x:st.pos[i].c*S,y:st.pos[i].r*S,s:1};
   const s=L.scale, b=bbox(i), h=L.homes[i]; return {x:h[0]-s*b.cx,y:h[1]-s*b.cy,s};
 }
-function setT(i,t){ Object.assign(T[i],{x:t.x,y:t.y,s:t.s}); pe[i].g.setAttribute('transform',`translate(${f2(t.x)} ${f2(t.y)}) scale(${f2(t.s)})`); }
+function setT(i,t){ Object.assign(T[i],{x:t.x,y:t.y,s:t.s}); pe[i].g.classList.toggle('intray',!st.pos[i]&&!(drag&&drag.active&&drag.i===i)); pe[i].g.setAttribute('transform',`translate(${f2(t.x)} ${f2(t.y)}) scale(${f2(t.s)})`); }
 const ease=t=>1-Math.pow(1-t,3);
 function moveTo(i,t,dur=200){
   const from={x:T[i].x,y:T[i].y,s:T[i].s}, id=++T[i].anim;
